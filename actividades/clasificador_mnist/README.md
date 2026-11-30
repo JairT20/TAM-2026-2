@@ -137,6 +137,7 @@ La aplicacion obtiene `GEMINI_API_KEY` automaticamente desde `st.secrets`, varia
 
 - `app_streamlit.py`: Aplicacion web en Streamlit con los 5 modulos.
 - `ministcode.ipynb`: Cuaderno Jupyter organizado en 5 secciones para entrenamiento en Colab.
+- [EXPLICACION_CODIGO.md](EXPLICACION_CODIGO.md): Guia tecnica paso a paso (capas, parametros y codigo clave) para exposicion en GitHub.
 - `Manual_Maestro_Circuitos_y_Dispositivos.pdf`: Documento base del Agente RAG.
 - `mnist_model.keras` y `mnist_model_conv.keras`: Modelos de clasificacion MNIST.
 - `modelo_coseno_regresion.keras`: Modelo de regresion no lineal (1000 epocas).

@@ -508,111 +508,229 @@ elif modulo == "4. Series de Tiempo Complejas":
 
 
 # ==============================================================================
-# MÓDULO 5: AGENTE RAG DE CIRCUITOS Y DISPOSITIVOS
+# MÓDULO 5: AGENTE RAG DE CIRCUITOS Y DISPOSITIVOS (ONLINE + LOCAL)
 # ==============================================================================
 elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
+    import hashlib
+    import tempfile
+
     st.title("⚡ Agente RAG: Circuitos y Dispositivos Electrónicos")
-    st.markdown("Asistente inteligente basado en **LangChain + Gemini + ChromaDB** entrenado exclusivamente con el **Manual Maestro de Circuitos y Dispositivos**.")
+    st.markdown(
+        "Asistente inteligente con **LangChain `AgentExecutor` + ChromaDB**, compatible con "
+        "**Google Gemini (Online)** y **Ollama (Local)**, usando el Manual Maestro o cualquier PDF."
+    )
 
-    # Resolve API Key securely from Streamlit Secrets, Env Var, or Sidebar input
-    api_key = None
-    if "GEMINI_API_KEY" in st.secrets:
-        api_key = st.secrets["GEMINI_API_KEY"]
-    elif os.environ.get("GEMINI_API_KEY"):
-        api_key = os.environ.get("GEMINI_API_KEY")
-
-    if not api_key:
-        api_key = st.sidebar.text_input("Google AI Studio API Key:", type="password", help="Guardala en st.secrets['GEMINI_API_KEY'] para dejarla fija.")
-
-    if not os.path.exists(MANUAL_PDF_PATH):
-        st.error(f"No se encontró el archivo PDF del manual en: {MANUAL_PDF_PATH}")
-        st.stop()
-
-    if not api_key:
-        st.info("Ingresá tu API Key de Google AI Studio en la barra lateral (o configurala en `st.secrets`) para activar el Agente RAG.")
-        st.stop()
-
-    @st.cache_resource
-    def build_rag_chain(pdf_path, g_api_key):
-        from langchain_community.document_loaders import PyPDFLoader
-        from langchain_text_splitters import RecursiveCharacterTextSplitter
-        from langchain_chroma import Chroma
-        from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
-        from langchain_core.prompts import ChatPromptTemplate
-        from langchain_core.output_parsers import StrOutputParser
-
-        loader = PyPDFLoader(pdf_path)
-        docs = loader.load()
-
-        splitter = RecursiveCharacterTextSplitter(chunk_size=600, chunk_overlap=80)
-        split_docs = splitter.split_documents(docs)
-
-        embeddings = GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-001", google_api_key=g_api_key)
-        vectorstore = Chroma.from_documents(documents=split_docs, embedding=embeddings)
-        retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
-
-        llm = ChatGoogleGenerativeAI(
-            model="gemini-3.5-flash-lite",
-            google_api_key=g_api_key,
-            temperature=0.1
+    def _resolve_gemini_api_key():
+        if "GEMINI_API_KEY" in st.secrets:
+            return st.secrets["GEMINI_API_KEY"]
+        if os.environ.get("GEMINI_API_KEY"):
+            return os.environ.get("GEMINI_API_KEY")
+        return st.sidebar.text_input(
+            "Google AI Studio API Key:",
+            type="password",
+            help="Guardala en st.secrets['GEMINI_API_KEY'] para dejarla fija."
         )
 
-        system_prompt = (
-            "Eres un asistente experto exclusivamente en Circuitos Eléctricos y Dispositivos Electrónicos.\n"
-            "Instrucciones obligatorias:\n"
-            "1. Responde de forma técnica, precisa y didáctica utilizando ÚNICAMENTE el contexto provisto del Manual Maestro.\n"
-            "2. Si la pregunta NO está relacionada con circuitos eléctricos, análisis nodal/mallas, leyes eléctricas, "
-            "o dispositivos electrónicos (diodos, transistores, RC/RL/RLC, etc.), responde exactamente: "
-            "'Lo siento, solo puedo responder preguntas relacionadas con Circuitos y Dispositivos Electrónicos.'\n"
-            "3. Si la respuesta no se encuentra en el contexto del manual, indica que esa información no está en el documento.\n\n"
-            "Contexto:\n{context}"
+    def _load_rag_backend(mode, g_api_key, ollama_llm_model, ollama_embed_model):
+        if mode == "Online (Google Gemini)":
+            from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
+            embeddings = GoogleGenerativeAIEmbeddings(
+                model="models/gemini-embedding-001",
+                google_api_key=g_api_key
+            )
+            llm = ChatGoogleGenerativeAI(
+                model="gemini-3.5-flash-lite",
+                google_api_key=g_api_key,
+                temperature=0.1
+            )
+            return embeddings, llm
+
+        try:
+            from langchain_ollama import ChatOllama, OllamaEmbeddings
+        except ImportError:
+            from langchain_community.chat_models import ChatOllama
+            from langchain_community.embeddings import OllamaEmbeddings
+
+        embeddings = OllamaEmbeddings(model=ollama_embed_model)
+        llm = ChatOllama(model=ollama_llm_model, temperature=0.1)
+        return embeddings, llm
+
+    def _build_vectorstore(pdf_bytes, pdf_path, embeddings):
+        from langchain_chroma import Chroma
+        from langchain_community.document_loaders import PyPDFLoader
+        from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+        temp_path = None
+        try:
+            if pdf_bytes is not None:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
+                    tmp_file.write(pdf_bytes)
+                    temp_path = tmp_file.name
+                target_path = temp_path
+            else:
+                target_path = pdf_path
+
+            docs = PyPDFLoader(target_path).load()
+            splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
+            split_docs = splitter.split_documents(docs)
+            return Chroma.from_documents(documents=split_docs, embedding=embeddings)
+        finally:
+            if temp_path and os.path.exists(temp_path):
+                os.remove(temp_path)
+
+    def _build_pdf_agent(vectorstore, llm, doc_description, pages_tracker):
+        from langchain.tools import Tool
+        from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+
+        try:
+            from langchain.agents import AgentExecutor, create_tool_calling_agent
+        except ImportError:
+            from langchain_classic.agents import AgentExecutor, create_tool_calling_agent
+
+        retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
+
+        def buscar_en_pdf(query: str) -> str:
+            results = retriever.invoke(query)
+            if not results:
+                return "No se encontraron fragmentos relevantes en el documento."
+            chunks = []
+            for doc in results:
+                page_num = str(doc.metadata.get("page", 0) + 1)
+                pages_tracker.add(page_num)
+                chunks.append(f"[Página {page_num}] {doc.page_content}")
+            return "\n\n".join(chunks)
+
+        tool_pdf = Tool(
+            name="BUSCAR_EN_PDF",
+            func=buscar_en_pdf,
+            description=f"Usa esta herramienta para buscar en el documento sobre: {doc_description}. La entrada debe ser una pregunta en español.",
         )
 
         prompt = ChatPromptTemplate.from_messages([
-            ("system", system_prompt),
-            ("human", "{input}")
+            (
+                "system",
+                f"Eres un asistente técnico que SOLO responde usando el documento sobre: {doc_description}. "
+                "Responde en español. Cuando necesites evidencia del documento, usa siempre BUSCAR_EN_PDF antes de responder. "
+                "Si la respuesta no está en los fragmentos recuperados, di que no aparece en el documento. No inventes."
+            ),
+            ("human", "{input}"),
+            MessagesPlaceholder(variable_name="agent_scratchpad"),
         ])
 
-        chain = prompt | llm | StrOutputParser()
-        return retriever, chain
+        agent = create_tool_calling_agent(llm=llm, tools=[tool_pdf], prompt=prompt)
+        return AgentExecutor(
+            agent=agent,
+            tools=[tool_pdf],
+            verbose=False,
+            handle_parsing_errors=True,
+        )
+
+    # Sidebar: Backend & Document configuration
+    st.sidebar.header("Configuración del Agente")
+    backend_mode = st.sidebar.radio(
+        "Motor del Agente:",
+        ["Online (Google Gemini)", "Local (Ollama)"],
+        index=0
+    )
+
+    api_key = None
+    ollama_llm = "llama3.2:1b"
+    ollama_embed = "nomic-embed-text"
+
+    if backend_mode == "Online (Google Gemini)":
+        api_key = _resolve_gemini_api_key()
+        if not api_key:
+            st.info("Ingresá tu API Key de Google AI Studio en la barra lateral (o configurala en `st.secrets`) para usar el modo Online.")
+            st.stop()
+    else:
+        ollama_llm = st.sidebar.selectbox(
+            "Modelo LLM (Ollama):",
+            ["llama3.2:1b", "llama3.2:3b", "qwen2.5:1.5b", "deepseek-r1:1.5b"],
+            index=0
+        )
+        ollama_embed = st.sidebar.text_input("Modelo Embeddings (Ollama):", value="nomic-embed-text")
+        st.sidebar.caption("Requiere Ollama ejecutándose localmente (`ollama serve`).")
+
+    st.sidebar.subheader("Documento PDF")
+    pdf_source = st.sidebar.radio(
+        "Fuente del PDF:",
+        ["Manual Maestro (por defecto)", "Subir otro PDF"],
+        index=0
+    )
+
+    uploaded_pdf = None
+    pdf_bytes = None
+    doc_description = "Circuitos Eléctricos y Dispositivos Electrónicos (Ley de Ohm, Kirchhoff, Thévenin, circuitos RC/RL/RLC, diodos y transistores)"
+
+    if pdf_source == "Manual Maestro (por defecto)":
+        if not os.path.exists(MANUAL_PDF_PATH):
+            st.error(f"No se encontró el archivo PDF del manual en: {MANUAL_PDF_PATH}")
+            st.stop()
+        source_signature = f"default|{MANUAL_PDF_PATH}|{backend_mode}|{ollama_embed}"
+    else:
+        uploaded_pdf = st.sidebar.file_uploader("Sube tu PDF", type="pdf")
+        doc_description = st.sidebar.text_input(
+            "Descripción del PDF",
+            placeholder="Ej: Apuntes de álgebra lineal o manual de laboratorio"
+        )
+        if not uploaded_pdf or not doc_description.strip():
+            st.info("Subí un archivo PDF y escribí una breve descripción en la barra lateral para inicializar el agente.")
+            st.stop()
+        pdf_bytes = uploaded_pdf.getvalue()
+        pdf_hash = hashlib.md5(pdf_bytes).hexdigest()
+        source_signature = f"upload|{pdf_hash}|{backend_mode}|{ollama_embed}"
 
     try:
-        with st.spinner("Cargando base vectorial del Manual Maestro..."):
-            retriever, rag_chain = build_rag_chain(MANUAL_PDF_PATH, api_key)
+        embeddings, llm = _load_rag_backend(backend_mode, api_key, ollama_llm, ollama_embed)
+        if st.session_state.get("rag_signature") != source_signature:
+            with st.spinner("Indexando PDF en ChromaDB..."):
+                st.session_state.rag_vectorstore = _build_vectorstore(
+                    pdf_bytes=pdf_bytes,
+                    pdf_path=MANUAL_PDF_PATH if pdf_bytes is None else None,
+                    embeddings=embeddings
+                )
+                st.session_state.rag_signature = source_signature
     except ImportError as ie:
-        st.error(f"Faltan librerías de LangChain/Chroma/Gemini en el entorno: {ie}")
-        st.code("pip install langchain langchain-community langchain-core langchain-chroma langchain-google-genai chromadb pypdf")
+        st.error(f"Faltan librerías de LangChain/Chroma/Ollama/Gemini en el entorno: {ie}")
+        st.code("pip install langchain langchain-community langchain-core langchain-chroma langchain-google-genai langchain-ollama chromadb pypdf")
         st.stop()
     except Exception as e:
-        st.error(f"Error inicializando el Agente RAG: {e}")
+        st.error(f"Error inicializando el Agente RAG ({backend_mode}): {e}")
         st.stop()
+
+    consulted_pages = set()
+    agent_executor = _build_pdf_agent(
+        vectorstore=st.session_state.rag_vectorstore,
+        llm=llm,
+        doc_description=doc_description.strip(),
+        pages_tracker=consulted_pages
+    )
 
     # Chat UI
     if "rag_messages" not in st.session_state:
         st.session_state.rag_messages = [
-            {"role": "assistant", "content": "¡Hola! Soy tu asistente técnico de Circuitos y Dispositivos. Preguntame sobre Ley de Ohm, Kirchhoff, Thévenin, circuitos RC/RL/RLC, diodos o transistores."}
+            {"role": "assistant", "content": "¡Hola! Soy tu asistente RAG. Preguntame lo que necesites sobre el documento cargado."}
         ]
 
     for msg in st.session_state.rag_messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-    if user_q := st.chat_input("Escribí tu consulta sobre circuitos o dispositivos..."):
+    if user_q := st.chat_input("Escribí tu consulta sobre el documento..."):
         st.session_state.rag_messages.append({"role": "user", "content": user_q})
         with st.chat_message("user"):
             st.markdown(user_q)
 
         with st.chat_message("assistant"):
-            with st.spinner("Consultando el Manual Maestro..."):
-                docs = retriever.invoke(user_q)
-                context_text = "\n\n".join(d.page_content for d in docs)
-                answer = rag_chain.invoke({"context": context_text, "input": user_q})
+            with st.spinner(f"Consultando el documento con {backend_mode}..."):
+                consulted_pages.clear()
+                response = agent_executor.invoke({"input": user_q})
+                answer = response.get("output", str(response))
                 st.markdown(answer)
 
-                # Mostrar páginas consultadas
-                pages = sorted(set(str(d.metadata.get("page", 0) + 1) for d in docs))
-                if pages:
-                    st.caption(f"📄 Páginas del manual consultadas: {', '.join(pages)}")
+                if consulted_pages:
+                    sorted_pages = sorted(consulted_pages, key=lambda p: int(p) if p.isdigit() else 0)
+                    st.caption(f"📄 Páginas del documento consultadas: {', '.join(sorted_pages)}")
 
         st.session_state.rag_messages.append({"role": "assistant", "content": answer})
 
