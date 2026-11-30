@@ -734,6 +734,19 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
         pages_tracker=consulted_pages
     )
 
+    def _extract_text(content):
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            parts = []
+            for block in content:
+                if isinstance(block, dict) and "text" in block:
+                    parts.append(str(block["text"]))
+                elif isinstance(block, str):
+                    parts.append(block)
+            return "\n".join(parts) if parts else str(content)
+        return str(content)
+
     # Chat UI
     if "rag_messages" not in st.session_state:
         st.session_state.rag_messages = [
@@ -742,7 +755,7 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
 
     for msg in st.session_state.rag_messages:
         with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
+            st.markdown(_extract_text(msg["content"]))
 
     if user_q := st.chat_input("Escribí tu consulta sobre el documento..."):
         st.session_state.rag_messages.append({"role": "user", "content": user_q})
@@ -753,7 +766,7 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
             with st.spinner(f"Consultando el documento con {backend_mode}..."):
                 consulted_pages.clear()
                 response = agent_executor.invoke({"input": user_q})
-                answer = response.get("output", str(response))
+                answer = _extract_text(response.get("output", response))
                 st.markdown(answer)
 
                 if consulted_pages:
