@@ -1,0 +1,22 @@
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Cache de Python y Jupyter
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+
+# Secretos locales de Streamlit (no subir API keys)
+.streamlit/secrets.toml
+.env
+
+# Bases vectoriales locales temporales
+chroma_db/
+*.sqlite3
+
+# Archivos locales de referencia
+WhatsApp Image 2026-11-19 at 3.03.56 PM.jpeg
+Agentes_Colab_dependencias_corregidas.ipynb

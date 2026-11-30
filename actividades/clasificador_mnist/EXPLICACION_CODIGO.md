@@ -133,43 +133,34 @@ model_lstm = tf.keras.Model(inputs=in_lstm, outputs=out_lstm, name='LSTM_Complej
 
 ---
 
-## 5. Sección 5: Agente RAG Dual (Online Gemini + Local Ollama)
+## 5. Sección 5: Agente RAG Dual (Online Gemini + Local Ollama) + Skill y Arnés
 
 **Ficha técnica:**
+- **Skill de comportamiento:** [skills/rag_agent_skill.md](skills/rag_agent_skill.md) cargada con `Path(...).read_text()` e inyectada con `{doc_description}`.
+- **Arnés (*Guardrail* previo):** `_arnes_guardrail` evalúa si la pregunta pertenece al dominio del PDF (`SI` / `NO`) antes de invocar al agente.
 - **Fragmentación (Chunking):** `PyPDFLoader` → `RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)`.
 - **Base vectorial:** `Chroma` en memoria con recuperación top `k = 4`.
 - **Modo Online:** `ChatGoogleGenerativeAI("gemini-3.5-flash-lite", temperature=0.1)` + `GoogleGenerativeAIEmbeddings("models/gemini-embedding-001")`.
-- **Modo Local:** `ChatOllama("llama3.2:1b" / "llama3.2:3b" / "qwen2.5:1.5b" / "deepseek-r1:1.5b")` + `OllamaEmbeddings("nomic-embed-text")`.
+- **Modo Local:** `ChatOllama("llama3.2:3b")` + `OllamaEmbeddings("nomic-embed-text")`.
 - **Agente:** `Tool("BUSCAR_EN_PDF")` + `create_tool_calling_agent` + `AgentExecutor` + `MessagesPlaceholder("agent_scratchpad")`.
 
 ```python
-# 1. Herramienta de búsqueda en ChromaDB
-retriever = chroma_db.as_retriever(search_kwargs={"k": 4})
-
-def buscar_en_pdf(query: str) -> str:
-    resultados = retriever.invoke(query)
-    return "\n\n".join(
-        f"[Página {d.metadata.get('page', 0) + 1}] {d.page_content}" for d in resultados
-    )
-
-tool_pdf = Tool(
-    name="BUSCAR_EN_PDF",
-    func=buscar_en_pdf,
-    description=f"Usa esta herramienta para buscar en el documento sobre: {DOC_DESCRIPCION}.",
+# 1. Carga de Skill desde Markdown
+skill_prompt = Path("skills/rag_agent_skill.md").read_text(encoding="utf-8").format(
+    doc_description=doc_description
 )
 
-# 2. Prompt estricto y AgentExecutor
-prompt = ChatPromptTemplate.from_messages([
-    ("system", f"Eres un asistente técnico que SOLO responde usando el documento sobre: {DOC_DESCRIPCION}. Usa siempre BUSCAR_EN_PDF antes de responder. Si la respuesta no está en los fragmentos recuperados, di que no aparece en el documento."),
-    ("human", "{input}"),
-    MessagesPlaceholder(variable_name="agent_scratchpad"),
-])
-
-agent = create_tool_calling_agent(llm=llm, tools=[tool_pdf], prompt=prompt)
-agent_executor = AgentExecutor(agent=agent, tools=[tool_pdf], verbose=True, handle_parsing_errors=True)
+# 2. Arnés de validación de dominio previo al AgentExecutor
+def _arnes_guardrail(query: str, doc_description: str, llm, agent_executor):
+    decision = llm.invoke(
+        f"Dominio permitido: {doc_description}\nPregunta: {query}\nResponde SI o NO."
+    )
+    if decision.content.strip().lower().startswith("no"):
+        return {"output": f"Solo puedo responder sobre: {doc_description}"}
+    return agent_executor.invoke({"input": query})
 ```
 
 **Cómo funciona paso a paso:**
 1. El PDF (ya sea `Manual_Maestro_Circuitos_y_Dispositivos.pdf` o uno subido por el usuario en Streamlit) se divide en fragmentos de `1000` caracteres con solapamiento de `150` y se indexa en `Chroma`.
-2. Según el modo seleccionado (**Online** con API Key o **Local** con Ollama), se instancian los embeddings y el LLM correspondientes.
-3. Ante cada pregunta, `AgentExecutor` invoca la herramienta `BUSCAR_EN_PDF`, recupera los 4 fragmentos más cercanos junto con su número de página y genera la respuesta restringida estrictamente a esa evidencia.
+2. Antes de consultar la base vectorial, el **arnés (`_arnes_guardrail`)** verifica si la pregunta corresponde al dominio del documento; si es ajena, responde el rechazo de inmediato sin gastar llamadas de herramientas.
+3. Si pasa el arnés, `AgentExecutor` sigue las reglas de la **skill (`skills/rag_agent_skill.md`)**, invoca `BUSCAR_EN_PDF` para recuperar los 4 fragmentos más cercanos con su página y redacta la respuesta sustentada en esa evidencia.

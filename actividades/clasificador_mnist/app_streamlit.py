@@ -578,6 +578,39 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
             if temp_path and os.path.exists(temp_path):
                 os.remove(temp_path)
 
+    def _load_rag_skill(doc_description: str) -> str:
+        from pathlib import Path
+        skill_path = Path(BASE_DIR) / "skills" / "rag_agent_skill.md"
+        if skill_path.exists():
+            return skill_path.read_text(encoding="utf-8").format(doc_description=doc_description)
+        return (
+            f"Eres un asistente técnico que SOLO responde usando el documento sobre: {doc_description}. "
+            "Responde en español. Cuando necesites evidencia del documento, usa siempre BUSCAR_EN_PDF antes de responder. "
+            "Si la respuesta no está en los fragmentos recuperados, di que no aparece en el documento. No inventes."
+        )
+
+    def _arnes_guardrail(query: str, doc_description: str, llm, agent_executor):
+        """Pre-execution guardrail harness: filters out-of-domain queries before invoking the RAG agent."""
+        guard_prompt = (
+            f"Dominio permitido del documento: {doc_description}.\n"
+            f"Pregunta del usuario: {query}\n\n"
+            "Analiza si la pregunta pertenece al dominio del documento o solicita información sobre él. "
+            "Responde únicamente con una palabra: SI o NO."
+        )
+        decision_msg = llm.invoke(guard_prompt)
+        decision = _extract_text(getattr(decision_msg, "content", decision_msg)).strip().lower()
+        first_token = decision.split()[0].strip(".,:;!") if decision.split() else ""
+        if first_token == "no":
+            return {
+                "output": (
+                    f"Lo siento, solo puedo responder preguntas relacionadas con el documento cargado "
+                    f"({doc_description})."
+                ),
+                "blocked_by_arnes": True,
+            }
+        result = agent_executor.invoke({"input": query})
+        return {"output": _extract_text(result.get("output", result)), "blocked_by_arnes": False}
+
     def _build_pdf_agent(vectorstore, llm, doc_description, pages_tracker):
         from langchain_core.messages import ToolMessage
         from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
@@ -602,11 +635,7 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
             description=f"Usa esta herramienta para buscar en el documento sobre: {doc_description}. La entrada debe ser una pregunta en español.",
         )
 
-        system_text = (
-            f"Eres un asistente técnico que SOLO responde usando el documento sobre: {doc_description}. "
-            "Responde en español. Cuando necesites evidencia del documento, usa siempre BUSCAR_EN_PDF antes de responder. "
-            "Si la respuesta no está en los fragmentos recuperados, di que no aparece en el documento. No inventes."
-        )
+        system_text = _load_rag_skill(doc_description)
 
         try:
             from langchain.agents import AgentExecutor, create_tool_calling_agent
@@ -662,7 +691,7 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
     )
 
     api_key = None
-    ollama_llm = "llama3.2:1b"
+    ollama_llm = "llama3.2:3b"
     ollama_embed = "nomic-embed-text"
 
     if backend_mode == "Online (Google Gemini)":
@@ -671,9 +700,21 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
             st.info("Ingresá tu API Key de Google AI Studio en la barra lateral (o configurala en `st.secrets`) para usar el modo Online.")
             st.stop()
     else:
+        available_ollama = ["llama3.2:3b", "llama3.2:1b", "qwen2.5:1.5b", "deepseek-r1:1.5b"]
+        try:
+            import ollama as _ollama_pkg
+            listed = [
+                m.model for m in _ollama_pkg.list().models
+                if "embed" not in m.model
+            ]
+            if listed:
+                available_ollama = listed
+        except Exception:
+            pass
+
         ollama_llm = st.sidebar.selectbox(
             "Modelo LLM (Ollama):",
-            ["llama3.2:1b", "llama3.2:3b", "qwen2.5:1.5b", "deepseek-r1:1.5b"],
+            available_ollama,
             index=0
         )
         ollama_embed = st.sidebar.text_input("Modelo Embeddings (Ollama):", value="nomic-embed-text")
@@ -765,13 +806,20 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
         with st.chat_message("assistant"):
             with st.spinner(f"Consultando el documento con {backend_mode}..."):
                 consulted_pages.clear()
-                response = agent_executor.invoke({"input": user_q})
+                response = _arnes_guardrail(
+                    query=user_q,
+                    doc_description=doc_description.strip(),
+                    llm=llm,
+                    agent_executor=agent_executor,
+                )
                 answer = _extract_text(response.get("output", response))
                 st.markdown(answer)
 
                 if consulted_pages:
                     sorted_pages = sorted(consulted_pages, key=lambda p: int(p) if p.isdigit() else 0)
                     st.caption(f"🔖 Páginas del documento consultadas: {', '.join(sorted_pages)}")
+                elif response.get("blocked_by_arnes"):
+                    st.caption("🛡️ Consulta filtrada por el arnés de dominio antes de invocar el agente.")
 
         st.session_state.rag_messages.append({"role": "assistant", "content": answer})
 
