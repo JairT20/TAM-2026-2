@@ -27,7 +27,7 @@ SERIES_MODELS = {
 
 st.set_page_config(
     page_title="Proyecto TAM - Deep Learning & Agente RAG",
-    page_icon="🧠",
+    page_icon="💠",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -49,8 +49,8 @@ st.markdown(
     .hero-card {
         padding: 1.25rem 1.5rem;
         border-radius: 0.85rem;
-        background: linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(16, 185, 129, 0.08));
-        border: 1px solid rgba(59, 130, 246, 0.25);
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(6, 182, 212, 0.10));
+        border: 1px solid rgba(16, 185, 129, 0.35);
         margin-bottom: 1.5rem;
     }
     .hero-card h1 {
@@ -174,7 +174,7 @@ def preprocess_opencv_single_digit(cv_img):
 
 
 # Sidebar Navigation across the 5 Project Sections
-st.sidebar.title("🧭 Navegación TAM")
+st.sidebar.title("🎛️ Navegación TAM")
 modulo = st.sidebar.radio(
     "Seleccionar Módulo:",
     [
@@ -390,7 +390,7 @@ if modulo == "1 & 2. Clasificador MNIST (Densa & CNN)":
 # MÓDULO 3: REGRESIÓN NO LINEAL (APROXIMACIÓN DEL COSENO - 1000 ÉPOCAS)
 # ==============================================================================
 elif modulo == "3. Regresión No Lineal (Coseno)":
-    st.title("📈 Regresión No Lineal: Función Coseno")
+    st.title("〰️ Regresión No Lineal: Función Coseno")
     st.markdown(r"Aproximación continua de $y = \cos(2\pi f x)$ ($f=2$) mediante red neuronal profunda (`swish`, `relu`, `tanh`) entrenada con **MSE** durante **1000 épocas**.")
 
     try:
@@ -432,7 +432,7 @@ elif modulo == "3. Regresión No Lineal (Coseno)":
 # MÓDULO 4: SERIES DE TIEMPO COMPLEJAS (VENTANEO W=1000 -> P=200)
 # ==============================================================================
 elif modulo == "4. Series de Tiempo Complejas":
-    st.title("🌊 Series de Tiempo Complejas (Tendencia + Estacionalidad + Ruido)")
+    st.title("📡 Series de Tiempo Complejas (Tendencia + Estacionalidad + Ruido)")
     st.markdown("Comparación de **5 arquitecturas** (**DNN, CNN 1D, SimpleRNN, LSTM, GRU**) prediciendo los próximos **200 pasos** a partir de una ventana de **1000 puntos**.")
 
     st.sidebar.header("Configuración de Señal")
@@ -502,7 +502,7 @@ elif modulo == "4. Series de Tiempo Complejas":
         plt.close(fig)
 
         if metrics_rows:
-            st.subheader("📊 Comparativa de Desempeño en esta Ventana")
+            st.subheader("📐 Comparativa de Desempeño en esta Ventana")
             df_metrics = pd.DataFrame(metrics_rows).sort_values("MAE")
             st.dataframe(df_metrics, use_container_width=True, hide_index=True)
 
@@ -514,7 +514,7 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
     import hashlib
     import tempfile
 
-    st.title("⚡ Agente RAG: Circuitos y Dispositivos Electrónicos")
+    st.title("💡 Agente RAG: Circuitos y Dispositivos Electrónicos")
     st.markdown(
         "Asistente inteligente con **LangChain `AgentExecutor` + ChromaDB**, compatible con "
         "**Google Gemini (Online)** y **Ollama (Local)**, usando el Manual Maestro o cualquier PDF."
@@ -771,7 +771,7 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
 
                 if consulted_pages:
                     sorted_pages = sorted(consulted_pages, key=lambda p: int(p) if p.isdigit() else 0)
-                    st.caption(f"📄 Páginas del documento consultadas: {', '.join(sorted_pages)}")
+                    st.caption(f"🔖 Páginas del documento consultadas: {', '.join(sorted_pages)}")
 
         st.session_state.rag_messages.append({"role": "assistant", "content": answer})
 
