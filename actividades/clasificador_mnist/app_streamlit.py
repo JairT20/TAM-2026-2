@@ -579,13 +579,9 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
                 os.remove(temp_path)
 
     def _build_pdf_agent(vectorstore, llm, doc_description, pages_tracker):
-        from langchain.tools import Tool
+        from langchain_core.messages import ToolMessage
         from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-
-        try:
-            from langchain.agents import AgentExecutor, create_tool_calling_agent
-        except ImportError:
-            from langchain_classic.agents import AgentExecutor, create_tool_calling_agent
+        from langchain_core.tools import Tool
 
         retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
 
@@ -606,24 +602,56 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
             description=f"Usa esta herramienta para buscar en el documento sobre: {doc_description}. La entrada debe ser una pregunta en español.",
         )
 
-        prompt = ChatPromptTemplate.from_messages([
-            (
-                "system",
-                f"Eres un asistente técnico que SOLO responde usando el documento sobre: {doc_description}. "
-                "Responde en español. Cuando necesites evidencia del documento, usa siempre BUSCAR_EN_PDF antes de responder. "
-                "Si la respuesta no está en los fragmentos recuperados, di que no aparece en el documento. No inventes."
-            ),
-            ("human", "{input}"),
-            MessagesPlaceholder(variable_name="agent_scratchpad"),
-        ])
-
-        agent = create_tool_calling_agent(llm=llm, tools=[tool_pdf], prompt=prompt)
-        return AgentExecutor(
-            agent=agent,
-            tools=[tool_pdf],
-            verbose=False,
-            handle_parsing_errors=True,
+        system_text = (
+            f"Eres un asistente técnico que SOLO responde usando el documento sobre: {doc_description}. "
+            "Responde en español. Cuando necesites evidencia del documento, usa siempre BUSCAR_EN_PDF antes de responder. "
+            "Si la respuesta no está en los fragmentos recuperados, di que no aparece en el documento. No inventes."
         )
+
+        try:
+            from langchain.agents import AgentExecutor, create_tool_calling_agent
+        except ImportError:
+            try:
+                from langchain_classic.agents import AgentExecutor, create_tool_calling_agent
+            except ImportError:
+                AgentExecutor = None
+                create_tool_calling_agent = None
+
+        if AgentExecutor is not None and create_tool_calling_agent is not None:
+            prompt = ChatPromptTemplate.from_messages([
+                ("system", system_text),
+                ("human", "{input}"),
+                MessagesPlaceholder(variable_name="agent_scratchpad"),
+            ])
+            agent = create_tool_calling_agent(llm=llm, tools=[tool_pdf], prompt=prompt)
+            return AgentExecutor(
+                agent=agent,
+                tools=[tool_pdf],
+                verbose=False,
+                handle_parsing_errors=True,
+            )
+
+        # Fallback for LangChain 1.x environments without langchain-classic installed
+        class _ToolCallingFallback:
+            def invoke(self, inputs):
+                prompt = ChatPromptTemplate.from_messages([
+                    ("system", system_text),
+                    ("human", "{input}"),
+                ])
+                messages = prompt.format_messages(input=inputs["input"])
+                llm_with_tools = llm.bind_tools([tool_pdf])
+                for _ in range(4):
+                    ai_msg = llm_with_tools.invoke(messages)
+                    messages.append(ai_msg)
+                    if not getattr(ai_msg, "tool_calls", None):
+                        return {"output": ai_msg.content}
+                    for tc in ai_msg.tool_calls:
+                        query_arg = tc.get("args", {}).get("__arg1") or tc.get("args", {}).get("query") or str(tc.get("args", ""))
+                        obs = buscar_en_pdf(query_arg)
+                        messages.append(ToolMessage(content=obs, tool_call_id=tc["id"]))
+                return {"output": messages[-1].content}
+
+        return _ToolCallingFallback()
 
     # Sidebar: Backend & Document configuration
     st.sidebar.header("Configuración del Agente")
