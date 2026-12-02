@@ -1,33 +1,31 @@
 # Guía Técnica y Explicación Paso a Paso del Código
 
-Documento de apoyo para exposición en GitHub basado en [ministcode.ipynb](ministcode.ipynb) y [app_streamlit.py](app_streamlit.py). Incluye la ficha de arquitectura de cada modelo (capas y parámetros exactos de los archivos `.keras` entrenados) junto con los fragmentos clave de código.
+Documento de apoyo para exposición en GitHub basado en [ministcode.ipynb](ministcode.ipynb) y [app_streamlit.py](app_streamlit.py). Incluye la ficha técnica de cada modelo (capas y parámetros exactos de los archivos en `modelos/`), fragmentos clave y los conceptos fundamentales para defender cada módulo.
 
 ---
 
 ## Tabla de Contenidos
 
-1. [Sección 1: Clasificación MNIST con Red Densa (DNN)](#1-sección-1-clasificación-mnist-con-red-densa-dnn)
+1. [Sección 1: Clasificación MNIST con Red Densa (DNN / MLP)](#1-sección-1-clasificación-mnist-con-red-densa-dnn--mlp)
 2. [Sección 2: Clasificación MNIST con Red Convolucional (CNN 2D)](#2-sección-2-clasificación-mnist-con-red-convolucional-cnn-2d)
 3. [Sección 3: Regresión No Lineal (Función Coseno)](#3-sección-3-regresión-no-lineal-función-coseno)
-4. [Sección 4: Series de Tiempo Complejas (Comparativa de 5 Modelos)](#4-sección-4-series-de-tiempo-complejas-comparativa-de-5-modelos)
-5. [Sección 5: Agente RAG Dual (Online Gemini + Local Ollama)](#5-sección-5-agente-rag-dual-online-gemini--local-ollama)
+4. [Sección 4: Series de Tiempo Complejas (DNN, CNN 1D, SimpleRNN, LSTM, GRU)](#4-sección-4-series-de-tiempo-complejas-dnn-cnn-1d-simplernn-lstm-gru)
+5. [Sección 5: Agente RAG Dual (Online Gemini + Local Ollama) + Skill y Arnés](#5-sección-5-agente-rag-dual-online-gemini--local-ollama--skill-y-arnés)
 
 ---
 
-## 1. Sección 1: Clasificación MNIST con Red Densa (DNN)
+## 1. Sección 1: Clasificación MNIST con Red Densa (DNN / MLP)
 
-**Ficha técnica (`mnist_model.keras`):**
+**Ficha técnica (`modelos/mnist_model.keras`):**
 - **Entrada:** `1` capa (`784` valores — imagen `28×28` aplanada y normalizada a `[0, 1]`).
 - **Capas ocultas:** `2` capas `Dense(64, relu)` *(en el cuaderno se define `[128, 64]` para entrenamiento desde cero)*.
 - **Salida:** `1` capa `Dense(10, softmax)` (probabilidad para los dígitos `0–9`).
-- **Parámetros totales:** **55,050** (`mnist_model.keras`).
+- **Parámetros totales:** **55,050**.
 - **Entrenamiento:** Optimizador `adam`, pérdida `sparse_categorical_crossentropy`, `15` épocas, `batch_size=64`.
 
 ```python
-# Normalización [0, 1] y aplanado a vector de 784 características
 x_train_dense = (x_train_mnist / 255.0).reshape(-1, 784).astype('float32')
 
-# Arquitectura funcional (MLP)
 in_dense = tf.keras.layers.Input(shape=(784,), name='input_dense')
 h1 = tf.keras.layers.Dense(128, activation='relu', name='densa_1')(in_dense)
 h2 = tf.keras.layers.Dense(64, activation='relu', name='densa_2')(h1)
@@ -37,21 +35,22 @@ model_dense = tf.keras.Model(inputs=in_dense, outputs=out_dense, name='MNIST_DNN
 model_dense.compile(optimizer='adam', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
 ```
 
-**Cómo funciona paso a paso:**
-1. Cada imagen `28×28` se divide por `255.0` y se aplana a un vector de `784` píxeles.
-2. Las capas densas con activación `ReLU` combinan todos los píxeles de forma global, sin conservar la vecindad espacial 2D.
-3. La capa final con `Softmax` entrega una distribución de probabilidad sobre las 10 clases (`0` al `9`).
+**Conceptos clave (Secciones 1 y 2):**
+- **`ReLU` ($\max(0, x)$):** anula valores negativos y deja pasar positivos; evita el desvanecimiento del gradiente y acelera el entrenamiento.
+- **`Softmax`:** transforma los 10 valores de salida en probabilidades que suman `1.0`.
+- **`Adam`:** optimizador adaptativo que combina *Momentum* y *RMSProp* para ajustar el paso de cada peso automáticamente.
+- **`sparse_categorical_crossentropy`:** función de pérdida para clasificación multiclase cuando las etiquetas son enteros (`0..9`) en lugar de vectores *one-hot*.
+- **`Accuracy` vs. realidad:** mide solo el porcentaje de aciertos totales; no refleja confianza ni generalización ante fotos reales con ruido o descentradas (por eso es clave el preprocesamiento con OpenCV).
 
 ---
 
 ## 2. Sección 2: Clasificación MNIST con Red Convolucional (CNN 2D)
 
-**Ficha técnica (`mnist_model_conv.keras`):**
-- **Entrada:** `1` capa (`(28, 28, 1)` — tensor 2D en escala de grises).
+**Ficha técnica (`modelos/mnist_model_conv.keras`):**
+- **Entrada:** `1` capa (`(28, 28, 1)` — tensor espacial 2D con `1` canal en escala de grises).
 - **Capas internas:** `2` bloques convolucionales (`Conv2D(32, 3×3, relu)` + `MaxPooling2D(2×2)` y `Conv2D(64, 3×3, relu)` + `MaxPooling2D(2×2)`) + `Flatten`.
 - **Salida:** `1` capa `Dense(10, softmax)`.
-- **Parámetros totales:** **50,186** (`mnist_model_conv.keras`).
-- **Entrenamiento:** Optimizador `adam`, pérdida `sparse_categorical_crossentropy`.
+- **Parámetros totales:** **50,186**.
 
 ```python
 x_train_conv = (x_train_mnist / 255.0).reshape(-1, 28, 28, 1).astype('float32')
@@ -66,10 +65,10 @@ flat = tf.keras.layers.Flatten(name='flatten')(p2)
 out_conv = tf.keras.layers.Dense(10, activation='softmax', name='output_conv')(flat)
 ```
 
-**Cómo funciona paso a paso:**
-1. `conv1` aplica 32 filtros `3×3` con `padding='same'` para detectar bordes y trazos manteniendo el tamaño `28×28`.
-2. `maxpool1` reduce la resolución espacial a la mitad (`14×14`), aportando invarianza a pequeños desplazamientos.
-3. `conv2` y `maxpool2` extraen patrones de mayor nivel en `64` mapas de `7×7`, que luego `Flatten` convierte en `3,136` características para la clasificación final.
+**Conceptos clave de la CNN:**
+- **Por qué entra `(28, 28, 1)`:** `Conv2D` conserva la geometría 2D y exige la dimensión de canales (`1` para escala de grises, `3` para RGB).
+- **`MaxPooling2D((2, 2))`:** toma el máximo de cada bloque `2×2`, reduciendo la resolución a la mitad (`28×28 → 14×14 → 7×7`) y dando invarianza a pequeños desplazamientos.
+- **Por qué `Flatten` acá no pierde la relación espacial:** las capas `Conv2D` y `MaxPooling2D` ya extrajeron los rasgos espaciales antes del `Flatten`; el aplanado solo empaqueta esos mapas de características (`3,136` valores) para la capa `Dense(10)`.
 
 ---
 
@@ -95,40 +94,40 @@ model_cos.fit(x_train, y_train, epochs=400, batch_size=32)
 ```
 
 **Cómo funciona paso a paso:**
-1. Se genera la señal $y = \cos(2\pi f x)$ con $f = 2$ y $f_s = 1000$ (`4,000` puntos), dividida en 80% entrenamiento y 20% prueba.
-2. Las tres capas ocultas de `64` neuronas con activación `selu` (auto-normalizada y suave) aprenden los 8 ciclos de la onda sin saturarse.
-3. La salida lineal predice valores reales continuos optimizados con Error Cuadrático Medio (`MSE`).
+1. Se genera $y = \cos(2\pi f x)$ con $f = 2$ y $f_s = 1000$ (`4,000` puntos), dividida en `80%` entrenamiento y `20%` prueba.
+2. Las `3` capas de `64` neuronas con `selu` (activación suave, continua y con valores negativos/positivos) ajustan los 8 ciclos de la onda sin saturarse.
+3. La salida lineal predice valores continuos entre `-1` y `+1`, minimizando el Error Cuadrático Medio (`MSE`).
 
 ---
 
-## 4. Sección 4: Series de Tiempo Complejas (Comparativa de 5 Modelos)
+## 4. Sección 4: Series de Tiempo Complejas (DNN, CNN 1D, SimpleRNN, LSTM, GRU)
 
-**Configuración común del ventaneo:**
-- **Entrada:** ventana de `w_comp = 1000` pasos históricos.
-- **Salida:** horizonte directo de `p_comp = 200` pasos futuros (`Dense(200, linear)`).
-- **Señal:** tendencia lineal + dos estacionalidades (`sin` y `cos`) + ruido gaussiano normalizado.
-- **Entrenamiento:** `15` épocas, `batch_size=32`, `Adam`, pérdida `mse`, métrica `mae`.
+**Configuración del ventaneo y partición:**
+- **Serie:** `40,000` puntos (`t ∈ [0, 400)` paso `0.01`) con tendencia + 2 estacionalidades + ruido gaussiano normalizado.
+- **Ventaneo con `for`:** entrada `w_comp = 1000` pasos → horizonte `p_comp = 200` pasos futuros (`Dense(200, linear)`), avanzando de `200` en `200`.
+- **Tramos en Streamlit:** **Train (`0%–70%`)**, **Validación (`70%–85%`)** y **Test (`85%–100%`)** para ubicar visualmente dónde cae cada ventana.
 
 | Arquitectura | Entrada | Capas Internas | Salida | Parámetros |
 | :--- | :--- | :--- | :--- | :---: |
-| **DNN** (`dnn_compleja.keras`) | `(1000,)` | `Dense(128, relu) → Dense(64, relu)` | `Dense(200, linear)` | **149,384** |
-| **CNN 1D** (`cnn1d_compleja.keras`) | `(1000, 1)` | `Conv1D(32, k=5) → MaxPool(2) → Conv1D(64, k=5) → Flatten → Dense(64)` | `Dense(200, linear)` | **2,071,560** |
-| **SimpleRNN** (`rnn_compleja.keras`) | `(1000, 1)` | `SimpleRNN(64, tanh)` | `Dense(200, linear)` | **17,224** |
-| **LSTM** (`lstm_compleja.keras`) | `(1000, 1)` | `LSTM(64, tanh)` | `Dense(200, linear)` | **29,896** |
-| **GRU** (`gru_compleja.keras`) | `(1000, 1)` | `GRU(64, tanh)` | `Dense(200, linear)` | **25,864** |
+| **DNN** (`modelos/dnn_compleja.keras`) | `(1000,)` | `Dense(128, relu) → Dense(64, relu)` | `Dense(200, linear)` | **149,384** |
+| **CNN 1D** (`modelos/cnn1d_compleja.keras`) | `(1000, 1)` | `Conv1D(32, k=5) → MaxPool(2) → Conv1D(64, k=5) → Flatten → Dense(64)` | `Dense(200, linear)` | **2,071,560** |
+| **SimpleRNN** (`modelos/rnn_compleja.keras`) | `(1000, 1)` | `SimpleRNN(64, tanh)` | `Dense(200, linear)` | **17,224** |
+| **LSTM** (`modelos/lstm_compleja.keras`) | `(1000, 1)` | `LSTM(64, tanh)` | `Dense(200, linear)` | **29,896** |
+| **GRU** (`modelos/gru_compleja.keras`) | `(1000, 1)` | `GRU(64, tanh)` | `Dense(200, linear)` | **25,864** |
+
+**Qué es cada arquitectura:**
+- **DNN (Red Densa):** conecta los `1,000` puntos todos contra todos sin noción de orden temporal.
+- **CNN 1D:** desliza filtros de `5` pasos sobre el eje del tiempo para detectar patrones locales (pendientes, picos) de forma rápida.
+- **SimpleRNN:** recorre la serie paso a paso guardando un estado oculto (*memoria corta*), aunque sufre para recordar dependencias lejanas.
+- **LSTM (*Long Short-Term Memory*):** añade **3 compuertas** (olvido, entrada, salida) y una celda de memoria para retener tendencias y ciclos largos.
+- **GRU (*Gated Recurrent Unit*):** versión simplificada de LSTM con **2 compuertas** (actualización y reinicio); logra precisión similar con menos parámetros (`25,864` vs `29,896`).
 
 ```python
-# Ejemplo representativo: LSTM vs DNN
 in_lstm = tf.keras.layers.Input(shape=(w_comp, 1))
 l1 = tf.keras.layers.LSTM(64, activation='tanh')(in_lstm)
 out_lstm = tf.keras.layers.Dense(p_comp, activation='linear')(l1)
 model_lstm = tf.keras.Model(inputs=in_lstm, outputs=out_lstm, name='LSTM_Compleja')
 ```
-
-**Cómo funciona paso a paso:**
-1. La serie se divide en pares `(ventana de 1000 puntos, siguientes 200 puntos)` y se separa en 80% train / 20% test.
-2. **DNN** procesa toda la ventana como un vector plano; **CNN 1D** extrae patrones locales temporales con filtros 1D; **RNN, LSTM y GRU** procesan la secuencia paso a paso manteniendo un estado oculto (con compuertas de memoria en LSTM/GRU para dependencias largas).
-3. Se evalúa tanto la **predicción directa** (los 200 puntos de una vez) como la **recursiva** (desplazando la ventana iterativamente).
 
 ---
 
@@ -144,12 +143,10 @@ model_lstm = tf.keras.Model(inputs=in_lstm, outputs=out_lstm, name='LSTM_Complej
 - **Agente:** `Tool("BUSCAR_EN_PDF")` + `create_tool_calling_agent` + `AgentExecutor` + `MessagesPlaceholder("agent_scratchpad")`.
 
 ```python
-# 1. Carga de Skill desde Markdown
 skill_prompt = Path("skills/rag_agent_skill.md").read_text(encoding="utf-8").format(
     doc_description=doc_description
 )
 
-# 2. Arnés de validación de dominio previo al AgentExecutor
 def _arnes_guardrail(query: str, doc_description: str, llm, agent_executor):
     decision = llm.invoke(
         f"Dominio permitido: {doc_description}\nPregunta: {query}\nResponde SI o NO."
