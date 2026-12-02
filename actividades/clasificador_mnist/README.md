@@ -28,7 +28,7 @@ Aplicación web desarrollada para **Teoría de Aprendizaje de Máquinas (TAM)** 
 | :--- | :--- | :--- |
 | **1. MNIST Densa (MLP)** | Clasificación de dígitos manuscritos (`0–9`) | Keras + OpenCV (`mnist_model.keras`) |
 | **2. MNIST CNN 2D** | Clasificación espacial e inspección de filtros y *feature maps* | `Conv2D` + `MaxPooling2D` (`mnist_model_conv.keras`) |
-| **3. Regresión Coseno** | Aproximación no lineal continua de $y = \cos(2\pi f x)$ | Red profunda `swish / relu / tanh` (`modelo_coseno_regresion.keras`) |
+| **3. Regresión Coseno** | Aproximación no lineal continua de $y = \cos(2\pi f x)$ | Red `3×64 selu` (`modelos/modelo_coseno_regresion.keras`) |
 | **4. Series de Tiempo** | Pronóstico multi-paso (1000 → 200) sobre tendencia + estacionalidad + ruido | DNN, CNN 1D, SimpleRNN, LSTM, GRU |
 | **5. Agente RAG Dual** | Consulta sobre PDF con **Skill** ([skills/rag_agent_skill.md](skills/rag_agent_skill.md)) y **Arnés** de dominio | LangChain `AgentExecutor` + ChromaDB (Online Gemini / Local Ollama) |
 

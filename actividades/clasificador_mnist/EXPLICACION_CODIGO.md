@@ -75,30 +75,29 @@ out_conv = tf.keras.layers.Dense(10, activation='softmax', name='output_conv')(f
 
 ## 3. Sección 3: Regresión No Lineal (Función Coseno)
 
-**Ficha técnica (`modelo_coseno_regresion.keras`):**
-- **Entrada:** `1` capa (`(1,)` — valor escalar $x \in [-2, 2]$).
-- **Capas ocultas:** `5` capas densas (`10 swish → 32 relu → 64 relu → 32 swish → 32 tanh`).
-- **Salida:** `1` capa `Dense(1, linear)` (valor continuo $y$).
-- **Parámetros totales:** **5,653**.
-- **Entrenamiento:** `1000` épocas, `Adam(lr=0.01)`, pérdida `mse`, métrica `mae`.
+**Ficha técnica (`modelos/modelo_coseno_regresion.keras`):**
+- **Entrada:** `1` capa (`(1,)` — valor escalar $x \in [-2, 2]$ con $f_s = 1000$).
+- **Capas ocultas:** `3` capas densas de `64` neuronas con activación `selu`.
+- **Salida:** `1` capa `Dense(1)` lineal (valor continuo $y$).
+- **Parámetros totales:** **8,513**.
+- **Entrenamiento:** `400` épocas, `batch_size=32`, optimizador `adam`, pérdida `mse`, métrica `mae`.
 
 ```python
-inputs_cos = tf.keras.layers.Input(shape=(1,), name='input_cos')
-d1 = tf.keras.layers.Dense(10, activation='swish', name='d1')(inputs_cos)
-d2 = tf.keras.layers.Dense(32, activation='relu', name='d2')(d1)
-d3 = tf.keras.layers.Dense(64, activation='relu', name='d3')(d2)
-d4 = tf.keras.layers.Dense(32, activation='swish', name='d4')(d3)
-d5 = tf.keras.layers.Dense(32, activation='tanh', name='d5')(d4)
-outputs_cos = tf.keras.layers.Dense(1, activation='linear', name='output_cos')(d5)
+inputs_cos = tf.keras.layers.Input(shape=(1,))
+d1 = tf.keras.layers.Dense(64, activation="selu")(inputs_cos)
+d2 = tf.keras.layers.Dense(64, activation="selu")(d1)
+d3 = tf.keras.layers.Dense(64, activation="selu")(d2)
+outputs_cos = tf.keras.layers.Dense(1)(d3)
 
-model_cos = tf.keras.Model(inputs=inputs_cos, outputs=outputs_cos, name='modelo_coseno_profundo')
-model_cos.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=0.01), loss='mse', metrics=['mae'])
+model_cos = tf.keras.Model(inputs=inputs_cos, outputs=outputs_cos)
+model_cos.compile(optimizer="adam", loss="mse", metrics=["mae"])
+model_cos.fit(x_train, y_train, epochs=400, batch_size=32)
 ```
 
 **Cómo funciona paso a paso:**
-1. Se genera la señal $y = \cos(2\pi f x)$ con $f = 2$ y $f_s = 100$, dividida en 80% entrenamiento y 20% prueba.
-2. Las activaciones mixtas (`swish`, `relu`, `tanh`) permiten aproximar la curvatura periódica de la onda.
-3. La salida `linear` predice valores reales continuos sin acotar el rango, optimizada con Error Cuadrático Medio (`MSE`).
+1. Se genera la señal $y = \cos(2\pi f x)$ con $f = 2$ y $f_s = 1000$ (`4,000` puntos), dividida en 80% entrenamiento y 20% prueba.
+2. Las tres capas ocultas de `64` neuronas con activación `selu` (auto-normalizada y suave) aprenden los 8 ciclos de la onda sin saturarse.
+3. La salida lineal predice valores reales continuos optimizados con Error Cuadrático Medio (`MSE`).
 
 ---
 

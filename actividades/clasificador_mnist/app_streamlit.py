@@ -12,17 +12,18 @@ import pandas as pd
 import streamlit as st
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_DENSE_PATH = os.path.join(BASE_DIR, "mnist_model.keras")
-MODEL_CONV_PATH = os.path.join(BASE_DIR, "mnist_model_conv.keras")
-MODEL_COS_PATH = os.path.join(BASE_DIR, "modelo_coseno_regresion.keras")
+MODELS_DIR = os.path.join(BASE_DIR, "modelos")
+MODEL_DENSE_PATH = os.path.join(MODELS_DIR, "mnist_model.keras")
+MODEL_CONV_PATH = os.path.join(MODELS_DIR, "mnist_model_conv.keras")
+MODEL_COS_PATH = os.path.join(MODELS_DIR, "modelo_coseno_regresion.keras")
 MANUAL_PDF_PATH = os.path.join(BASE_DIR, "Manual_Maestro_Circuitos_y_Dispositivos.pdf")
 
 SERIES_MODELS = {
-    "DNN": os.path.join(BASE_DIR, "dnn_compleja.keras"),
-    "CNN 1D": os.path.join(BASE_DIR, "cnn1d_compleja.keras"),
-    "Simple RNN": os.path.join(BASE_DIR, "rnn_compleja.keras"),
-    "LSTM": os.path.join(BASE_DIR, "lstm_compleja.keras"),
-    "GRU": os.path.join(BASE_DIR, "gru_compleja.keras"),
+    "DNN": os.path.join(MODELS_DIR, "dnn_compleja.keras"),
+    "CNN 1D": os.path.join(MODELS_DIR, "cnn1d_compleja.keras"),
+    "Simple RNN": os.path.join(MODELS_DIR, "rnn_compleja.keras"),
+    "LSTM": os.path.join(MODELS_DIR, "lstm_compleja.keras"),
+    "GRU": os.path.join(MODELS_DIR, "gru_compleja.keras"),
 }
 
 st.set_page_config(
@@ -387,11 +388,11 @@ if modulo == "1 & 2. Clasificador MNIST (Densa & CNN)":
 
 
 # ==============================================================================
-# MÓDULO 3: REGRESIÓN NO LINEAL (APROXIMACIÓN DEL COSENO - 1000 ÉPOCAS)
+# MÓDULO 3: REGRESIÓN NO LINEAL (APROXIMACIÓN DEL COSENO - 400 ÉPOCAS)
 # ==============================================================================
 elif modulo == "3. Regresión No Lineal (Coseno)":
     st.title("〰️ Regresión No Lineal: Función Coseno")
-    st.markdown(r"Aproximación continua de $y = \cos(2\pi f x)$ ($f=2$) mediante red neuronal profunda (`swish`, `relu`, `tanh`) entrenada con **MSE** durante **1000 épocas**.")
+    st.markdown(r"Aproximación continua de $y = \cos(2\pi f x)$ ($f=2$, $f_s=1000$) mediante red neuronal con **3 capas ocultas de 64 neuronas (`selu`)** entrenada con **Adam + MSE** durante **400 épocas**.")
 
     try:
         model_cos = load_keras_model(MODEL_COS_PATH)
@@ -419,7 +420,7 @@ elif modulo == "3. Regresión No Lineal (Coseno)":
     ax.plot(x_grid, y_real_curve, label="Señal Coseno Real", color="green", linewidth=2, alpha=0.7)
     ax.plot(x_grid, y_pred_curve, label="Predicción Red Neuronal", color="red", linestyle="--", linewidth=2)
     ax.scatter([x_val], [y_pred_pt], color="blue", s=80, zorder=5, label=f"Punto evaluado (x={x_val:.2f})")
-    ax.set_title("Regresión Continua: Señal Real vs Predicción (1000 épocas)")
+    ax.set_title("Regresión Continua: Señal Real vs Predicción (400 épocas)")
     ax.set_xlabel("x")
     ax.set_ylabel("Amplitud")
     ax.legend()
@@ -454,17 +455,34 @@ elif modulo == "4. Series de Tiempo Complejas":
     y_complex = (y_complex - np.mean(y_complex)) / np.std(y_complex)
 
     w_comp, p_comp = 1000, 200
-    max_start = len(y_complex) - w_comp - p_comp - 1
+    x_all_c, y_all_c = [], []
+    for i in range(0, y_complex.shape[0] - w_comp - p_comp, p_comp):
+        x_all_c.append(y_complex[i : i + w_comp])
+        y_all_c.append(y_complex[i + w_comp : i + w_comp + p_comp])
+
+    x_all_c = np.array(x_all_c, dtype=np.float32)
+    y_all_c = np.array(y_all_c, dtype=np.float32)
+
+    if "ts_win_idx" not in st.session_state:
+        st.session_state.ts_win_idx = min(10, len(x_all_c) - 1)
 
     col_ctrl1, col_ctrl2 = st.columns([3, 1])
-    with col_ctrl1:
-        start_idx = st.slider("Índice de inicio de la ventana temporal:", min_value=0, max_value=max_start, value=2000, step=200)
     with col_ctrl2:
         if st.button("🎲 Ventana Aleatoria"):
-            start_idx = int(np.random.randint(0, max_start))
+            st.session_state.ts_win_idx = int(np.random.randint(0, len(x_all_c)))
+    with col_ctrl1:
+        win_idx = st.slider(
+            f"Índice de ventana (desplazamiento de {p_comp} en {p_comp}):",
+            min_value=0,
+            max_value=len(x_all_c) - 1,
+            key="ts_win_idx"
+        )
 
-    input_seq = y_complex[start_idx : start_idx + w_comp].astype(np.float32)
-    target_seq = y_complex[start_idx + w_comp : start_idx + w_comp + p_comp].astype(np.float32)
+    offset = win_idx * p_comp
+    st.caption(f"Ventana #{win_idx}: entrada `[{offset} : {offset + w_comp}]` → objetivo `[{offset + w_comp} : {offset + w_comp + p_comp}]`")
+
+    input_seq = x_all_c[win_idx]
+    target_seq = y_all_c[win_idx]
 
     if not selected_models:
         st.warning("Seleccioná al menos un modelo en la barra lateral para evaluar.")
