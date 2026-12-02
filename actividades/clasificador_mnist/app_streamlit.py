@@ -28,39 +28,55 @@ SERIES_MODELS = {
 
 st.set_page_config(
     page_title="Proyecto TAM - Deep Learning & Agente RAG",
-    page_icon="💠",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# Estilos visuales modernos para tarjetas, encabezados e imágenes
+# Minimalist Roboto Thin/Light styling
 st.markdown(
     """
     <style>
+    @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@100;300;400;500&display=swap');
+
+    html, body, [class*="css"], .stApp {
+        font-family: 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
+        font-weight: 300;
+    }
+    h1, h2, h3, .stMarkdown h1, .stMarkdown h2, .stMarkdown h3 {
+        font-family: 'Roboto', sans-serif;
+        font-weight: 300;
+        letter-spacing: -0.02em;
+    }
     .block-container {
-        padding-top: 2rem;
-        padding-bottom: 2rem;
+        padding-top: 2.2rem;
+        padding-bottom: 2.5rem;
+        max-width: 1180px;
     }
     [data-testid="stMetric"] {
-        background-color: rgba(128, 128, 128, 0.08);
-        border: 1px solid rgba(128, 128, 128, 0.2);
-        padding: 1rem 1.2rem;
-        border-radius: 0.75rem;
+        background-color: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.10);
+        padding: 1rem 1.25rem;
+        border-radius: 0.65rem;
+    }
+    [data-testid="stMetricValue"] {
+        font-weight: 300;
     }
     .hero-card {
-        padding: 1.25rem 1.5rem;
-        border-radius: 0.85rem;
-        background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(6, 182, 212, 0.10));
-        border: 1px solid rgba(16, 185, 129, 0.35);
+        padding: 1.4rem 1.75rem;
+        border-radius: 0.75rem;
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.10), rgba(56, 189, 248, 0.06));
+        border: 1px solid rgba(16, 185, 129, 0.28);
         margin-bottom: 1.5rem;
     }
     .hero-card h1 {
         margin: 0 0 0.35rem 0;
-        font-size: 1.9rem;
+        font-size: 2rem;
+        font-weight: 300;
     }
     .hero-card p {
         margin: 0;
-        opacity: 0.9;
+        opacity: 0.85;
+        font-weight: 300;
     }
     </style>
     """,
@@ -175,7 +191,7 @@ def preprocess_opencv_single_digit(cv_img):
 
 
 # Sidebar Navigation across the 5 Project Sections
-st.sidebar.title("🎛️ Navegación TAM")
+st.sidebar.title("Navegación TAM")
 modulo = st.sidebar.radio(
     "Seleccionar Módulo:",
     [
@@ -321,7 +337,7 @@ if modulo == "1 & 2. Clasificador MNIST (Densa & CNN)":
             # Inspección de Filtros y Feature Maps para la Red Convolucional
             if is_cnn:
                 st.markdown("---")
-                st.subheader("🔬 Inspección Convolucional: Filtros y Feature Maps")
+                st.subheader("Inspección Convolucional: Filtros y Feature Maps")
                 st.caption("Visualización de las representaciones y patrones internos aprendidos por la CNN para el dígito actual.")
 
                 with st.expander("Ver Filtros (Kernels) y Mapas de Características", expanded=True):
@@ -391,7 +407,7 @@ if modulo == "1 & 2. Clasificador MNIST (Densa & CNN)":
 # MÓDULO 3: REGRESIÓN NO LINEAL (APROXIMACIÓN DEL COSENO - 400 ÉPOCAS)
 # ==============================================================================
 elif modulo == "3. Regresión No Lineal (Coseno)":
-    st.title("〰️ Regresión No Lineal: Función Coseno")
+    st.title("Regresión No Lineal: Función Coseno")
     st.markdown(r"Aproximación continua de $y = \cos(2\pi f x)$ ($f=2$, $f_s=1000$) mediante red neuronal con **3 capas ocultas de 64 neuronas (`selu`)** entrenada con **Adam + MSE** durante **400 épocas**.")
 
     try:
@@ -411,19 +427,29 @@ elif modulo == "3. Regresión No Lineal (Coseno)":
     c2.metric("Predicción del Modelo", f"{y_pred_pt:.4f}")
     c3.metric("Error Absoluto (MAE)", f"{err_abs:.4f}")
 
-    # Full curve plot
-    x_grid = np.arange(-2, 2, 0.01).reshape(-1, 1).astype(np.float32)
+    # Full curve plot + Train/Test partition view
+    show_split = st.checkbox("Mostrar partición Train (80%) / Test (20%)", value=True)
+    x_grid = np.arange(-2, 2, 1 / 1000).reshape(-1, 1).astype(np.float32)
     y_real_curve = np.cos(2 * np.pi * 2 * x_grid)
     y_pred_curve = model_cos.predict(x_grid, verbose=0)
 
-    fig, ax = plt.subplots(figsize=(10, 4))
-    ax.plot(x_grid, y_real_curve, label="Señal Coseno Real", color="green", linewidth=2, alpha=0.7)
-    ax.plot(x_grid, y_pred_curve, label="Predicción Red Neuronal", color="red", linestyle="--", linewidth=2)
-    ax.scatter([x_val], [y_pred_pt], color="blue", s=80, zorder=5, label=f"Punto evaluado (x={x_val:.2f})")
+    fig, ax = plt.subplots(figsize=(10, 4.2))
+    ax.plot(x_grid, y_real_curve, label="Señal Coseno Real", color="#10B981", linewidth=2, alpha=0.8)
+
+    if show_split:
+        rng_split = np.random.RandomState(42)
+        perm = rng_split.permutation(len(x_grid))
+        cut_tr = int(0.8 * len(x_grid))
+        tr_idx, te_idx = perm[:cut_tr], perm[cut_tr:]
+        ax.scatter(x_grid[tr_idx[::4]], y_real_curve[tr_idx[::4]], color="#F59E0B", s=10, alpha=0.35, label="Train (80%)")
+        ax.scatter(x_grid[te_idx[::2]], y_real_curve[te_idx[::2]], color="#38BDF8", s=12, alpha=0.55, label="Test (20%)")
+
+    ax.plot(x_grid, y_pred_curve, label="Predicción Red Neuronal", color="#EF4444", linestyle="--", linewidth=2)
+    ax.scatter([x_val], [y_pred_pt], color="#FFFFFF", edgecolor="#38BDF8", linewidth=2, s=90, zorder=5, label=f"Punto evaluado (x={x_val:.2f})")
     ax.set_title("Regresión Continua: Señal Real vs Predicción (400 épocas)")
     ax.set_xlabel("x")
     ax.set_ylabel("Amplitud")
-    ax.legend()
+    ax.legend(loc="upper right", fontsize=8)
     ax.grid(True, alpha=0.3)
     st.pyplot(fig)
     plt.close(fig)
@@ -433,7 +459,7 @@ elif modulo == "3. Regresión No Lineal (Coseno)":
 # MÓDULO 4: SERIES DE TIEMPO COMPLEJAS (VENTANEO W=1000 -> P=200)
 # ==============================================================================
 elif modulo == "4. Series de Tiempo Complejas":
-    st.title("📡 Series de Tiempo Complejas (Tendencia + Estacionalidad + Ruido)")
+    st.title("Series de Tiempo Complejas (Tendencia + Estacionalidad + Ruido)")
     st.markdown("Comparación de **5 arquitecturas** (**DNN, CNN 1D, SimpleRNN, LSTM, GRU**) prediciendo los próximos **200 pasos** a partir de una ventana de **1000 puntos**.")
 
     st.sidebar.header("Configuración de Señal")
@@ -468,7 +494,7 @@ elif modulo == "4. Series de Tiempo Complejas":
 
     col_ctrl1, col_ctrl2 = st.columns([3, 1])
     with col_ctrl2:
-        if st.button("🎲 Ventana Aleatoria"):
+        if st.button("Ventana Aleatoria"):
             st.session_state.ts_win_idx = int(np.random.randint(0, len(x_all_c)))
     with col_ctrl1:
         win_idx = st.slider(
@@ -479,7 +505,36 @@ elif modulo == "4. Series de Tiempo Complejas":
         )
 
     offset = win_idx * p_comp
-    st.caption(f"Ventana #{win_idx}: entrada `[{offset} : {offset + w_comp}]` → objetivo `[{offset + w_comp} : {offset + w_comp + p_comp}]`")
+    n_total = len(y_complex)
+    tr_end = int(0.70 * n_total)
+    val_end = int(0.85 * n_total)
+
+    if offset + w_comp <= tr_end:
+        tramo = "Train (0%–70%)"
+    elif offset + w_comp <= val_end:
+        tramo = "Validación (70%–85%)"
+    else:
+        tramo = "Test (85%–100%)"
+
+    st.caption(
+        f"Ventana #{win_idx} ({tramo}): entrada `[{offset} : {offset + w_comp}]` → objetivo `[{offset + w_comp} : {offset + w_comp + p_comp}]`"
+    )
+
+    # Full series context plot showing Train / Valid / Test and sliding window position
+    fig_ctx, ax_ctx = plt.subplots(figsize=(12, 2.8))
+    ax_ctx.plot(y_complex, color="#94A3B8", linewidth=0.6, alpha=0.75, label="Serie completa")
+    ax_ctx.axvspan(0, tr_end, color="#10B981", alpha=0.08, label="Train (70%)")
+    ax_ctx.axvspan(tr_end, val_end, color="#F59E0B", alpha=0.10, label="Validación (15%)")
+    ax_ctx.axvspan(val_end, n_total, color="#38BDF8", alpha=0.10, label="Test (15%)")
+    ax_ctx.axvspan(offset, offset + w_comp, color="#EF4444", alpha=0.28, label="Ventana entrada (1000)")
+    ax_ctx.axvspan(offset + w_comp, offset + w_comp + p_comp, color="#22C55E", alpha=0.40, label="Horizonte predicción (200)")
+    ax_ctx.set_title("Posición de la Ventana Deslizante en la Serie Completa (Train / Validación / Test)")
+    ax_ctx.set_xlabel("Índice temporal")
+    ax_ctx.set_ylabel("Amplitud")
+    ax_ctx.legend(loc="upper left", ncol=3, fontsize=8)
+    ax_ctx.grid(True, alpha=0.25)
+    st.pyplot(fig_ctx)
+    plt.close(fig_ctx)
 
     input_seq = x_all_c[win_idx]
     target_seq = y_all_c[win_idx]
@@ -520,7 +575,7 @@ elif modulo == "4. Series de Tiempo Complejas":
         plt.close(fig)
 
         if metrics_rows:
-            st.subheader("📐 Comparativa de Desempeño en esta Ventana")
+            st.subheader("Comparativa de Desempeño en esta Ventana")
             df_metrics = pd.DataFrame(metrics_rows).sort_values("MAE")
             st.dataframe(df_metrics, use_container_width=True, hide_index=True)
 
@@ -532,15 +587,18 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
     import hashlib
     import tempfile
 
-    st.title("💡 Agente RAG: Circuitos y Dispositivos Electrónicos")
+    st.title("Agente RAG: Circuitos y Dispositivos Electrónicos")
     st.markdown(
         "Asistente inteligente con **LangChain `AgentExecutor` + ChromaDB**, compatible con "
         "**Google Gemini (Online)** y **Ollama (Local)**, usando el Manual Maestro o cualquier PDF."
     )
 
     def _resolve_gemini_api_key():
-        if "GEMINI_API_KEY" in st.secrets:
-            return st.secrets["GEMINI_API_KEY"]
+        try:
+            if "GEMINI_API_KEY" in st.secrets:
+                return st.secrets["GEMINI_API_KEY"]
+        except Exception:
+            pass
         if os.environ.get("GEMINI_API_KEY"):
             return os.environ.get("GEMINI_API_KEY")
         return st.sidebar.text_input(
@@ -835,9 +893,9 @@ elif modulo == "5. Agente RAG (Circuitos y Dispositivos)":
 
                 if consulted_pages:
                     sorted_pages = sorted(consulted_pages, key=lambda p: int(p) if p.isdigit() else 0)
-                    st.caption(f"🔖 Páginas del documento consultadas: {', '.join(sorted_pages)}")
+                    st.caption(f"Páginas del documento consultadas: {', '.join(sorted_pages)}")
                 elif response.get("blocked_by_arnes"):
-                    st.caption("🛡️ Consulta filtrada por el arnés de dominio antes de invocar el agente.")
+                    st.caption("Consulta filtrada por el arnés de dominio antes de invocar el agente.")
 
         st.session_state.rag_messages.append({"role": "assistant", "content": answer})
 
